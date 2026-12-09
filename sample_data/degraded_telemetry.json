@@ -1,0 +1,48 @@
+{
+  "batch_id": "site-degraded-20261205-02",
+  "cutoff_ts": "2026-12-05T08:00:00Z",
+  "frames": [
+    {
+      "frame_id": "FRM-DEG-101",
+      "rig_id": "RIG-NEW-900",
+      "region": "southwest",
+      "rig_category": "excavator",
+      "tonnage_raw": "22.0 t",
+      "engine_hours_raw": "100420.0 h",
+      "hydraulic_pressure_raw": "980.0 MPa",
+      "fuel_burn_lph": "195.0",
+      "ambient_temp_c": "88.0",
+      "utilization_ratio": "0.99",
+      "event_ts": "2026-12-05T08:30:00Z",
+      "split_tag": "eval"
+    },
+    {
+      "frame_id": "FRM-DEG-102",
+      "rig_id": "RIG-BAD-901",
+      "region": "unknown_zone",
+      "rig_category": "pile_driver",
+      "tonnage_raw": "-5.0 t",
+      "engine_hours_raw": "NULL",
+      "hydraulic_pressure_raw": "18.5 bar",
+      "fuel_burn_lph": "N/A",
+      "ambient_temp_c": "19.0",
+      "utilization_ratio": "1.25",
+      "event_ts": "2026-12-05T08:31:00Z",
+      "split_tag": "eval"
+    },
+    {
+      "frame_id": "FRM-DEG-103",
+      "rig_id": "RIG-CONST-902",
+      "region": "north_china",
+      "rig_category": "loader",
+      "tonnage_raw": "15.0 t",
+      "engine_hours_raw": "100420.0 h",
+      "hydraulic_pressure_raw": "230.0 bar",
+      "fuel_burn_lph": "14.0",
+      "ambient_temp_c": "3.0",
+      "utilization_ratio": "0.60",
+      "event_ts": "2026-12-05T08:32:00Z",
+      "split_tag": "eval"
+    }
+  ]
+}

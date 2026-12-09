@@ -1,0 +1,13 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leasing_rec_feats"
+version = "0.1.0"
+description = "Construction machinery leasing recommendation online feature schema compatibility and regional cold-start fallback engine"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+leasing-rec-feats = "leasing_rec_feats.cli:main"

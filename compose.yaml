@@ -1,0 +1,13 @@
+services:
+  leasing-rec-feats:
+    build: .
+    ports:
+      - "${PORT:-18413}:8000"
+    environment:
+      PYTHONPATH: /app/src
+      LEASING_DB_PATH: /tmp/leasing_rec_feats.db
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz').read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

@@ -1,0 +1,62 @@
+{
+  "batch_id": "site-stream-20261205-01",
+  "cutoff_ts": "2026-12-05T08:00:00Z",
+  "frames": [
+    {
+      "frame_id": "FRM-EX-001",
+      "rig_id": "RIG-EC-20T-881",
+      "region": "east_china",
+      "rig_category": "excavator",
+      "tonnage_raw": "21.5 t",
+      "engine_hours_raw": "100420.5 h",
+      "hydraulic_pressure_raw": "24.8 MPa",
+      "fuel_burn_lph": "18.6",
+      "ambient_temp_c": "22.4",
+      "utilization_ratio": "0.78",
+      "event_ts": "2026-12-05T07:15:00Z",
+      "split_tag": "train"
+    },
+    {
+      "frame_id": "FRM-EX-002",
+      "rig_id": "RIG-SW-20T-102",
+      "region": "southwest",
+      "rig_category": "excavator",
+      "tonnage_raw": "20500 kg",
+      "engine_hours_raw": "100421.2 h",
+      "hydraulic_pressure_raw": "262 bar",
+      "fuel_burn_lph": "20.1",
+      "ambient_temp_c": "16.8",
+      "utilization_ratio": "0.71",
+      "event_ts": "2026-12-05T07:35:00Z",
+      "split_tag": "train"
+    },
+    {
+      "frame_id": "FRM-CR-003",
+      "rig_id": "RIG-SC-50T-440",
+      "region": "south_china",
+      "rig_category": "crane",
+      "tonnage_raw": "50.0 t",
+      "engine_hours_raw": "100419.8 h",
+      "hydraulic_pressure_raw": "25.1 MPa",
+      "fuel_burn_lph": "24.2",
+      "ambient_temp_c": "26.5",
+      "utilization_ratio": "0.82",
+      "event_ts": "2026-12-05T08:12:00Z",
+      "split_tag": "eval"
+    },
+    {
+      "frame_id": "FRM-LD-004",
+      "rig_id": "RIG-NC-5T-319",
+      "region": "north_china",
+      "rig_category": "loader",
+      "tonnage_raw": "16.0 t",
+      "engine_hours_raw": "100422.0 h",
+      "hydraulic_pressure_raw": "228 bar",
+      "fuel_burn_lph": "15.4",
+      "ambient_temp_c": "4.2",
+      "utilization_ratio": "0.63",
+      "event_ts": "2026-12-05T08:20:00Z",
+      "split_tag": "eval"
+    }
+  ]
+}

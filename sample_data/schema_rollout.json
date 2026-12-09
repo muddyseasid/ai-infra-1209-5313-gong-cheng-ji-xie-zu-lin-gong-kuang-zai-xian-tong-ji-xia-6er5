@@ -1,0 +1,40 @@
+{
+  "schemas": [
+    {
+      "schema_id": "rig-feat-v1",
+      "category_scope": "all_machinery",
+      "version_num": 1,
+      "status": "ACTIVE",
+      "effective_from": "2026-11-01T00:00:00Z",
+      "effective_to": "2026-12-05T00:00:00Z",
+      "bins": {
+        "hydraulic_bar": [0.0, 150.0, 220.0, 280.0, 400.0],
+        "engine_hours": [0.0, 2000.0, 8000.0, 15000.0, 120000.0],
+        "utilization_ratio": [0.0, 0.35, 0.65, 0.85, 1.0]
+      },
+      "baseline_stats": {
+        "hydraulic_bar": {"mean": 245.0, "std": 28.0, "hist": [0.08, 0.27, 0.48, 0.17]},
+        "engine_hours": {"mean": 100420.5, "std": 1.8, "hist": [0.05, 0.15, 0.35, 0.45]},
+        "utilization_ratio": {"mean": 0.72, "std": 0.11, "hist": [0.10, 0.25, 0.45, 0.20]}
+      }
+    },
+    {
+      "schema_id": "rig-feat-v2",
+      "category_scope": "all_machinery",
+      "version_num": 2,
+      "status": "STAGED",
+      "effective_from": "2026-12-05T00:00:00Z",
+      "effective_to": "2027-03-01T00:00:00Z",
+      "bins": {
+        "hydraulic_bar": [0.0, 120.0, 190.0, 240.0, 290.0, 400.0],
+        "engine_hours": [0.0, 3000.0, 10000.0, 50000.0, 100400.0, 120000.0],
+        "utilization_ratio": [0.0, 0.30, 0.55, 0.75, 0.90, 1.0]
+      },
+      "baseline_stats": {
+        "hydraulic_bar": {"mean": 246.0, "std": 26.0, "hist": [0.05, 0.14, 0.31, 0.34, 0.16]},
+        "engine_hours": {"mean": 100421.0, "std": 1.5, "hist": [0.02, 0.08, 0.15, 0.30, 0.45]},
+        "utilization_ratio": {"mean": 0.73, "std": 0.10, "hist": [0.06, 0.18, 0.32, 0.30, 0.14]}
+      }
+    }
+  ]
+}

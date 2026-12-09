@@ -1,0 +1,27 @@
+{
+  "code_version": "2026.12.01",
+  "policy_id": "leasing-prod-v2",
+  "drift": {
+    "psi_warn": 0.15,
+    "psi_breach": 0.25,
+    "ks_breach": 0.22,
+    "variance_eps": 1e-8,
+    "ood_mahalanobis_cutoff": 3.2,
+    "min_trust_confidence": 0.45
+  },
+  "oof": {
+    "num_folds": 5,
+    "smoothing_alpha": 12.0,
+    "min_history_samples": 3
+  },
+  "cache": {
+    "max_entries": 2048,
+    "ttl_seconds": 3600
+  },
+  "regions": {
+    "east_china": {"base_utilization": 0.74, "avg_daily_rent_cny": 1850.0, "hydraulic_bar_nominal": 245.0},
+    "southwest": {"base_utilization": 0.68, "avg_daily_rent_cny": 2120.0, "hydraulic_bar_nominal": 265.0},
+    "north_china": {"base_utilization": 0.61, "avg_daily_rent_cny": 1680.0, "hydraulic_bar_nominal": 230.0},
+    "south_china": {"base_utilization": 0.79, "avg_daily_rent_cny": 1940.0, "hydraulic_bar_nominal": 250.0}
+  }
+}
