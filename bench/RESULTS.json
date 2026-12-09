@@ -1,0 +1,38 @@
+[
+  {
+    "frames": 256,
+    "old_ms_per_frame": 9.868,
+    "new_ms_per_frame": 0.4587,
+    "latency_speedup_x": 21.5,
+    "old_peak_mb": 0.94,
+    "new_peak_mb": 2.448,
+    "new_vs_old_memory_pct": 260.4
+  },
+  {
+    "frames": 1000,
+    "old_ms_per_frame": 9.1015,
+    "new_ms_per_frame": 0.4752,
+    "latency_speedup_x": 19.2,
+    "old_peak_mb": 3.629,
+    "new_peak_mb": 3.131,
+    "new_vs_old_memory_pct": 86.3
+  },
+  {
+    "frames": 2000,
+    "old_ms_per_frame": 9.513,
+    "new_ms_per_frame": 0.4856,
+    "latency_speedup_x": 19.6,
+    "old_peak_mb": 7.263,
+    "new_peak_mb": 3.208,
+    "new_vs_old_memory_pct": 44.2
+  },
+  {
+    "frames": 4000,
+    "old_ms_per_frame": 10.0641,
+    "new_ms_per_frame": 0.5079,
+    "latency_speedup_x": 19.8,
+    "old_peak_mb": 12.418,
+    "new_peak_mb": 3.285,
+    "new_vs_old_memory_pct": 26.5
+  }
+]

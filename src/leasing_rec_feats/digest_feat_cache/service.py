@@ -34,10 +34,15 @@ class DigestFeatCacheService:
         *,
         code_version: str = "2026.12.01",
         max_entries: int = 2048,
+        memory_entries: int | None = None,
     ) -> None:
         self._vault = vault
         self._code_version = code_version
-        self._mem = BoundedDigestCache(max_entries=max_entries)
+        # The durable cache lives in WAL; the in-memory layer is only a hot sub-batch window,
+        # so its cap tracks the framing window rather than total stream length. This keeps peak
+        # memory bounded by chunk size even for arbitrarily large online batches.
+        self._mem_cap = int(memory_entries) if memory_entries else min(256, max(64, max_entries))
+        self._mem = BoundedDigestCache(max_entries=self._mem_cap)
         self.stage_order = validate_feature_stage_dag(DEFAULT_PIPELINE_EDGES)
 
     def verify_stage_dag(self, edges: Sequence[FeatureStageEdge]) -> tuple[str, ...]:
@@ -102,6 +107,75 @@ class DigestFeatCacheService:
             status_code="CACHE_MISS",
         )
 
+    def lookup_many(
+        self,
+        requests: Sequence[tuple[str, str, str, str]],
+    ) -> dict[str, CacheLookupResult]:
+        """Batch cache lookup for (frame_id, rig_id, raw_signature, config_digest) quadruples.
+
+        One WAL round trip serves the whole sub-batch; in-memory hits are served first and
+        never hit SQLite. Each key embeds its own config digest, so frames resolved against
+        different effective contracts never collide. Results are keyed by frame_id and are
+        identical frame-by-frame to the single-frame lookup path.
+        """
+        keys: list[tuple[str, str]] = []
+        meta: dict[str, tuple[str, str, str, str]] = {}
+        for frame_id, rig_id, raw_signature, digest in requests:
+            key = build_cache_key(frame_id, rig_id, digest, raw_signature)
+            meta[key] = (frame_id, rig_id, raw_signature, digest)
+            keys.append((key, digest))
+
+        results: dict[str, CacheLookupResult] = {}
+        db_needed: list[tuple[str, str]] = []
+        for key, digest in keys:
+            mem_hit = self._mem.get(key, digest)
+            if mem_hit is not None:
+                frame_id = meta[key][0]
+                results[frame_id] = CacheLookupResult(
+                    hit=True,
+                    cache_key=key,
+                    config_digest=digest,
+                    frame=RecommendedFeatureFrame.from_dict(mem_hit),
+                    status_code="CACHE_HIT_MEMORY",
+                )
+            else:
+                db_needed.append((key, digest))
+
+        for key, payload_row in self._vault.get_cache_entries_bulk(db_needed).items():
+            digest = meta[key][3]
+            payload = json.loads(str(payload_row["payload_json"]))
+            self._mem.put(key, digest, payload)
+            frame_id = meta[key][0]
+            results[frame_id] = CacheLookupResult(
+                hit=True,
+                cache_key=key,
+                config_digest=digest,
+                frame=RecommendedFeatureFrame.from_dict(payload),
+                status_code="CACHE_HIT_WAL",
+            )
+        return results
+
+    def store_many(self, entries: Sequence[dict[str, Any]]) -> None:
+        """Persist multiple assembled frames to memory LRU and WAL in one transaction."""
+        wal_rows: list[dict[str, Any]] = []
+        for entry in entries:
+            frame: RecommendedFeatureFrame = entry["frame"]
+            config_digest = str(entry["config_digest"])
+            raw_signature = str(entry["raw_signature"])
+            key = build_cache_key(frame.frame_id, frame.rig_id, config_digest, raw_signature)
+            payload = frame.to_dict()
+            self._mem.put(key, config_digest, payload)
+            wal_rows.append(
+                {
+                    "cache_key": key,
+                    "config_digest": config_digest,
+                    "schema_id": frame.schema_id,
+                    "frame_id": frame.frame_id,
+                    "payload_json": json.dumps(payload, sort_keys=True),
+                }
+            )
+        self._vault.put_cache_entries_bulk(wal_rows)
+
     def store(
         self,
         *,
@@ -110,8 +184,13 @@ class DigestFeatCacheService:
         backfilled: BackfilledFeatureFrame,
         config_digest: str,
         raw_signature: str,
+        persist: bool = True,
     ) -> RecommendedFeatureFrame:
-        """Assemble and persist a RecommendedFeatureFrame bound to config_digest."""
+        """Assemble and persist a RecommendedFeatureFrame bound to config_digest.
+
+        With ``persist=False`` the frame is only placed in the in-memory LRU so the caller can
+        batch the WAL write via store_many, avoiding one transaction per frame.
+        """
         combined_reasons = tuple(sorted(set(aligned.reason_codes) | set(gate.reason_codes) | set(backfilled.reason_codes)))
         frame = RecommendedFeatureFrame(
             frame_id=aligned.frame_id,
@@ -134,13 +213,14 @@ class DigestFeatCacheService:
         key = build_cache_key(frame.frame_id, frame.rig_id, config_digest, raw_signature)
         payload = frame.to_dict()
         self._mem.put(key, config_digest, payload)
-        self._vault.put_cache_entry(
-            cache_key=key,
-            config_digest=config_digest,
-            schema_id=frame.schema_id,
-            frame_id=frame.frame_id,
-            payload_json=json.dumps(payload, sort_keys=True),
-        )
+        if persist:
+            self._vault.put_cache_entry(
+                cache_key=key,
+                config_digest=config_digest,
+                schema_id=frame.schema_id,
+                frame_id=frame.frame_id,
+                payload_json=json.dumps(payload, sort_keys=True),
+            )
         return frame
 
     def invalidate_on_upgrade(self, active_digest: str) -> dict[str, int]:

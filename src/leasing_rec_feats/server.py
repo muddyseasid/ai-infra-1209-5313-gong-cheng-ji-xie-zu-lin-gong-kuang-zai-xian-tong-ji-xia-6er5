@@ -117,6 +117,18 @@ class LeasingServerContext:
         }
 
     def handle_build_features(self, body: dict[str, Any], _qs: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
+        framing_policy = None
+        if body.get("framing"):
+            from leasing_rec_feats.lease_lineage_store.framing_planner import FramingPolicy as FP
+
+            cfg = body["framing"]
+            framing_policy = FP(
+                max_frames=int(cfg.get("max_frames", self.engine.framing_policy.max_frames)),
+                max_bytes=int(cfg.get("max_bytes", self.engine.framing_policy.max_bytes)),
+                max_head_wait_ms=int(
+                    cfg.get("max_head_wait_ms", self.engine.framing_policy.max_head_wait_ms)
+                ),
+            )
         out = self.engine.build_feature_frames(
             batch_id=str(body.get("batch_id", "http-batch")),
             raw_frames=body.get("frames", []),
@@ -124,6 +136,8 @@ class LeasingServerContext:
             target_schema_id=body.get("target_schema_id"),
             source_schema_id=body.get("source_schema_id"),
             persist_lineage=bool(body.get("persist_lineage", True)),
+            framing_policy=framing_policy,
+            effective_at_ts=bool(body.get("effective_at_ts", False)),
         )
         return HTTPStatus.OK, {
             "batch_id": out.batch_id,
@@ -132,6 +146,9 @@ class LeasingServerContext:
             "cache_hits": out.cache_hits,
             "cache_misses": out.cache_misses,
             "fallback_count": out.fallback_count,
+            "sub_batch_count": out.sub_batch_count,
+            "sub_batch_plan": list(out.sub_batch_plan),
+            "resolved_versions": list(out.resolved_versions),
             "drift_summary": out.drift_summary,
             "frames": list(out.frames),
         }
@@ -163,6 +180,9 @@ class LeasingServerContext:
                     "frame_id": r.frame_id,
                     "schema_id": r.schema_id,
                     "config_digest": r.config_digest,
+                    "schema_lock_version": r.schema_lock_version,
+                    "effective_from": r.effective_from,
+                    "effective_to": r.effective_to,
                     "fallback_used": r.fallback_used,
                     "reason_codes": list(r.reason_codes),
                     "wal_seq": r.wal_seq,

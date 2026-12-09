@@ -172,6 +172,44 @@ def run_audit(engine: LeaseLineageStoreService) -> dict[str, Any]:
     }
 
 
+def run_fuzz(engine: LeaseLineageStoreService, trials: int, stream_size: int) -> dict[str, Any]:
+    """Run property-style fuzz trials proving reorder/split invariance on randomized streams."""
+    from leasing_rec_feats.lease_lineage_store.fuzzing import run_fuzz_trials
+
+    return run_fuzz_trials(
+        engine,
+        trials=trials,
+        stream_size=stream_size,
+        cutoff_ts_utc="2026-12-05T08:00:00Z",
+    )
+
+
+def run_fault_replay(engine: LeaseLineageStoreService) -> dict[str, Any]:
+    """Replay the degraded telemetry capture and verify deterministic fallback and lineage."""
+    from leasing_rec_feats.lease_lineage_store.fault_replay import replay_fault_capture
+
+    degraded = load_sample_json("degraded_telemetry.json")
+    return replay_fault_capture(
+        engine,
+        batch_id=degraded["batch_id"],
+        frames=degraded["frames"],
+        cutoff_ts_utc=degraded["cutoff_ts"],
+    )
+
+
+def run_bench(engine: LeaseLineageStoreService, sizes: list[int]) -> dict[str, Any]:
+    """Measure streaming throughput, tail latency, and bounded peak memory."""
+    from leasing_rec_feats.lease_lineage_store.benchmarking import run_benchmark
+
+    stream = load_sample_json("telemetry_stream.json")
+    return run_benchmark(
+        engine,
+        template_frames=stream["frames"],
+        sizes=sizes,
+        cutoff_ts_utc=stream["cutoff_ts"],
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create CLI argument parser with demo, degraded, promote, and audit subcommands."""
     parser = argparse.ArgumentParser(prog="leasing-rec-feats")
@@ -184,6 +222,12 @@ def build_parser() -> argparse.ArgumentParser:
     promote_cmd.add_argument("--schema-id", required=True)
     promote_cmd.add_argument("--expected-lock", type=int, required=True)
     sub.add_parser("audit", help="Verify batch=1 invariance and inspect lineage ledger")
+    fuzz_cmd = sub.add_parser("fuzz", help="Property fuzz for reorder/split batch invariance")
+    fuzz_cmd.add_argument("--trials", type=int, default=20)
+    fuzz_cmd.add_argument("--stream-size", type=int, default=48)
+    sub.add_parser("fault-replay", help="Replay degraded capture and verify deterministic recovery")
+    bench_cmd = sub.add_parser("bench", help="Benchmark throughput, tail latency, and peak memory")
+    bench_cmd.add_argument("--sizes", type=int, nargs="+", default=[256, 1000, 2000, 4000])
     return parser
 
 
@@ -198,6 +242,12 @@ def main(argv: list[str] | None = None) -> int:
         result = run_degraded(engine)
     elif args.command == "promote":
         result = run_promote(engine, args.schema_id, args.expected_lock)
+    elif args.command == "fuzz":
+        result = run_fuzz(engine, args.trials, args.stream_size)
+    elif args.command == "fault-replay":
+        result = run_fault_replay(engine)
+    elif args.command == "bench":
+        result = run_bench(engine, args.sizes)
     else:
         result = run_audit(engine)
     print(json.dumps(result, ensure_ascii=False, indent=2))

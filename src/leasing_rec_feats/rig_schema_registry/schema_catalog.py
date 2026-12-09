@@ -118,3 +118,33 @@ def row_to_schema(row: dict[str, Any]) -> RigFeatureSchema:
         schema_digest=str(row["schema_digest"]),
         lock_version=int(row["lock_version"]),
     )
+
+
+def select_effective_schema(
+    schemas: list[RigFeatureSchema],
+    at_ts_utc: str,
+    *,
+    category_scope: str = "all_machinery",
+) -> RigFeatureSchema | None:
+    """Return the unique contract whose half-open window [from, to) covers at_ts_utc.
+
+    Contracts that were never live (DRAFT/STAGED) are excluded; ACTIVE and RETIRED contracts
+    are both eligible because a RETIRED contract was the effective version during its window
+    and must still resolve historical frames correctly after a switch or rollback. The
+    half-open interval guarantees two adjacent, non-overlapping versions never both match an
+    instant, so resolution always yields exactly one effective version.
+    """
+    instant = parse_utc_instant(at_ts_utc)
+    candidates: list[RigFeatureSchema] = []
+    for schema in schemas:
+        if schema.status in {"DRAFT", "STAGED"} or schema.category_scope != category_scope:
+            continue
+        start = parse_utc_instant(schema.effective_from)
+        end = parse_utc_instant(schema.effective_to)
+        if start <= instant < end:
+            candidates.append(schema)
+    if not candidates:
+        return None
+    # Deterministic arbitration: highest version wins, then schema_id for stable tie-breaking.
+    candidates.sort(key=lambda s: (s.version_num, s.schema_id), reverse=True)
+    return candidates[0]

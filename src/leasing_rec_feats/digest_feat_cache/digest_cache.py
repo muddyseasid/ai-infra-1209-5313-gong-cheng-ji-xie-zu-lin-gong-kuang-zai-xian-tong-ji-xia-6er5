@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from collections import OrderedDict
 from typing import Any, Sequence
 
@@ -78,29 +79,34 @@ class BoundedDigestCache:
     def __init__(self, max_entries: int = 2048) -> None:
         self._max_entries = max(16, max_entries)
         self._store: OrderedDict[str, tuple[str, dict[str, Any]]] = OrderedDict()
+        # The ThreadingHTTPServer shares one cache across request threads; guard every mutation.
+        self._lock = threading.RLock()
 
     def get(self, cache_key: str, expected_digest: str) -> dict[str, Any] | None:
         """Retrieve entry only if its stored config_digest matches expected_digest."""
-        item = self._store.get(cache_key)
-        if item is None:
-            return None
-        stored_digest, payload = item
-        if stored_digest != expected_digest:
-            del self._store[cache_key]
-            return None
-        self._store.move_to_end(cache_key)
-        return payload
+        with self._lock:
+            item = self._store.get(cache_key)
+            if item is None:
+                return None
+            stored_digest, payload = item
+            if stored_digest != expected_digest:
+                del self._store[cache_key]
+                return None
+            self._store.move_to_end(cache_key)
+            return payload
 
     def put(self, cache_key: str, config_digest: str, payload: dict[str, Any]) -> None:
         """Store entry bound to config_digest and evict oldest if over capacity."""
-        self._store[cache_key] = (config_digest, payload)
-        self._store.move_to_end(cache_key)
-        while len(self._store) > self._max_entries:
-            self._store.popitem(last=False)
+        with self._lock:
+            self._store[cache_key] = (config_digest, payload)
+            self._store.move_to_end(cache_key)
+            while len(self._store) > self._max_entries:
+                self._store.popitem(last=False)
 
     def invalidate_except(self, active_digest: str) -> int:
         """Purge all in-memory entries whose config_digest != active_digest."""
-        stale = [k for k, (d, _) in self._store.items() if d != active_digest]
-        for k in stale:
-            del self._store[k]
-        return len(stale)
+        with self._lock:
+            stale = [k for k, (d, _) in self._store.items() if d != active_digest]
+            for k in stale:
+                del self._store[k]
+            return len(stale)

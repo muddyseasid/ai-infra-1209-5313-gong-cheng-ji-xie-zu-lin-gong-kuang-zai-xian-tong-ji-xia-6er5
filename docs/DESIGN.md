@@ -34,14 +34,21 @@
 | 时序防穿越与折外隔离 | 分位数边界或区域目标先验在全量数据拟合；直觉处理易导致：评估集或未来时刻工况泄漏进训练集 | 严格限定 `split_tag=="train"` 且 `event_ts_utc < cutoff_ts`，并按 OOF 折拟合 | `src/leasing_rec_feats/bucket_compat_shim/quantile_remapper.py:135` | `tests/test_bucket_compat_shim.py::TestBucketCompatShim::test_causal_oof_quantile_fit_ignores_future_and_eval_leakage` |
 | 空集与零正样本安全评测 | 空切片或零计数分箱导致 PSI/KS 除零崩溃；直觉处理易导致：直接 `p_act/p_exp` 或除以 0 抛 `ZeroDivisionError` | 显式短路空切片返回 `EMPTY_ACTUAL_SLICE`，对零计数箱加平滑地板 | `src/leasing_rec_feats/telemetry_drift_gate/drift_monitor.py:64` | `tests/test_telemetry_drift_gate.py::TestTelemetryDriftGate::test_empty_slice_drift_check_returns_safe_status` |
 | 置信度校准与分布外拒识 | 异常超压或未知设备工况直接进入推荐特征；直觉处理易导致：未校准噪声以高置信度放行污染排序 | 基于冻结基线的对角马氏距离与置信度门限拦截 `OOD_TELEMETRY_REJECTED` 并兜底 | `src/leasing_rec_feats/telemetry_drift_gate/drift_monitor.py:109` | `tests/test_telemetry_drift_gate.py::TestTelemetryDriftGate::test_ood_telemetry_rejected_by_confidence_gate` |
-| 单条与拼批推理结果一致性 | 混长短/混异常批与单条推理输出不一致；直觉处理易导致：跨样本统计耦合导致同台设备在拼批时分箱漂移 | 推理态严格锁定冻结契约基线，逐帧独立对齐与门控，差值 `<1e-6` | `src/leasing_rec_feats/bucket_compat_shim/service.py:58` | `tests/test_lease_lineage_store.py::TestLeaseLineageStore::test_batch_one_vs_mixed_batch_invariance_on_clean_and_degraded` |
+| 单条与拼批推理结果一致性 | 混长短/混异常批与单条推理输出不一致；直觉处理易导致：跨样本统计耦合导致同台设备在拼批时分箱漂移 | 在线构帧只读冻结先验快照（请求内禁止重拟合），逐帧独立对齐与门控；按 frame_id 顺序无关严格对账 + 随机重排/拆批 fuzz，差值 `<1e-6` | `src/leasing_rec_feats/lease_lineage_store/service.py` | `tests/test_batch_invariance_hardened.py` |
+| 高峰出批尾延迟与连接风暴 | 每帧新建 SQLite 连接并多次独立提交，fsync 随帧数线性放大；直觉处理易导致：高峰期单帧均摊延迟飙升 | 线程局部持久连接池 + 进程级写锁，缓存/血缘按子批批量事务一次提交 | `src/leasing_rec_feats/core/lease_wal.py` | `tests/test_vault_concurrency.py` |
+| 峰值内存随批长线性增长 | 全量解码/对齐/组装列表与漂移统计常驻；直觉处理易导致：大批 OOM | 子批流式处理只保留当前子批，定长漂移直方图，内存 LRU 限到构帧窗口，峰值由子批大小决定 | `src/leasing_rec_feats/lease_lineage_store/framing_planner.py` | `tests/test_streaming_memory.py` |
+| 合批导致先到设备等待过久 | 无系统级拆批，调用方自行决定批大小；直觉处理易导致：队头设备尾延迟不可控 | 纯函数构帧规划按帧计数/字节/队头等待预算拆批，与特征内容解耦，不影响逐帧结果 | `src/leasing_rec_feats/lease_lineage_store/framing_planner.py` | `tests/test_framing_planner.py` |
+| 切契/回滚时线上误用版本 | 仅取当前 ACTIVE 而不看事件时刻；直觉处理易导致：历史帧被新版契约重算 | 半开 UTC 窗口 `get_effective_schema` 解析唯一生效契约（DRAFT/STAGED 不生效），血缘落盘实际锁版本与生效窗 | `src/leasing_rec_feats/rig_schema_registry/schema_catalog.py` | `tests/test_effective_window.py` |
 | 版本与参数变更缓存自动失效 | 契约升版或策略超参变更后命中陈旧缓存，或阶段图成环；直觉处理易导致：继续复用旧版分箱向量导致线上线下错位 | Kahn DAG 检环 + `SHA-256` 配置摘要键并在升版 WAL 事务内原子失效重建 | `src/leasing_rec_feats/digest_feat_cache/digest_cache.py:13` | `tests/test_digest_feat_cache.py::TestDigestFeatCache::test_schema_or_policy_change_invalidates_stale_cache` |
 
 ## 4. 核心不变式与一致性约束
 
 - 分箱质量守恒不变量：跨版本重叠映射矩阵每行及任意输入直方图投影后权重和严格为 `1.0`（误差 `< 1e-9`）。
-- 批不变性不变量：`batch=1` 逐帧推理与混合批（含正常、OOD 与缺失传感帧）推理在分箱权重、最终利用率和原因码上完全一致（误差 `< 1e-6`）。
+- 批不变性不变量：`batch=1` 逐帧推理与混合批（含正常、OOD 与缺失传感帧）推理在分箱权重、最终利用率、兜底层级和原因码上完全一致（误差 `< 1e-6`），且对任意重排与任意拆批保持不变（按 frame_id 顺序无关对账）。
+- 在线只读先验不变量：在线构帧不拟合、不写先验库；先验仅由升版/管理路径刷新，同一帧的输出不随同批其他帧变化。
 - 版本单活与失效不变量：同品类范围任意时刻至多一个 `ACTIVE` 契约，升版后旧 `config_digest` 缓存立即可见失效。
+- 生效版本可回放不变量：开启 `effective_at_ts` 后每帧按事件时刻的半开 UTC 窗口解析唯一生效契约，血缘记录实际 `schema_lock_version` 与生效窗，切契/回滚后历史帧仍可按原版本回放。
+- 有界内存不变量：流式构帧峰值内存由子批大小（帧计数/字节/等待预算）决定，不随总流长度线性增长。
 
 ## 5. 运行边界与非目标范围
 

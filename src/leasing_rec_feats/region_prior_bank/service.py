@@ -33,7 +33,11 @@ class RegionPriorBankService:
         frames: Sequence[DecodedTelemetryFrame],
         cutoff_ts_utc: str,
     ) -> dict[str, RegionPriorRecord]:
-        """Fit causal OOF regional priors and persist them to LeaseWalVault."""
+        """Fit causal OOF regional priors and atomically replace the bank in the WAL.
+
+        This is a training/administration path only. Online frame building never calls it,
+        so the priors seen by a request cannot depend on which frames happen to share a batch.
+        """
         records = fit_oof_regional_priors(
             frames=frames,
             region_defaults=self._region_defaults,
@@ -41,21 +45,25 @@ class RegionPriorBankService:
             smoothing_alpha=self._smoothing_alpha,
             num_folds=self._num_folds,
         )
-        for rec in records.values():
-            self._vault.save_region_prior(
-                prior_key=rec.prior_key,
-                region=rec.region,
-                rig_category=rec.rig_category,
-                tonnage_band=rec.tonnage_band,
-                prior_utilization=rec.prior_utilization,
-                prior_rent_cny=rec.prior_rent_cny,
-                sample_count=rec.sample_count,
-                cutoff_ts=rec.cutoff_ts,
-            )
+        self._vault.replace_region_priors_bulk(
+            [
+                {
+                    "prior_key": rec.prior_key,
+                    "region": rec.region,
+                    "rig_category": rec.rig_category,
+                    "tonnage_band": rec.tonnage_band,
+                    "prior_utilization": rec.prior_utilization,
+                    "prior_rent_cny": rec.prior_rent_cny,
+                    "sample_count": rec.sample_count,
+                    "cutoff_ts": rec.cutoff_ts,
+                }
+                for rec in records.values()
+            ]
+        )
         return records
 
     def load_priors(self) -> dict[str, RegionPriorRecord]:
-        """Load persisted regional prior bank from LeaseWalVault."""
+        """Load the frozen persisted regional prior bank from LeaseWalVault once per request."""
         rows = self._vault.fetch_region_priors()
         if not rows:
             return fit_oof_regional_priors(

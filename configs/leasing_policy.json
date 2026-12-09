@@ -16,7 +16,14 @@
   },
   "cache": {
     "max_entries": 2048,
+    "memory_entries": 128,
     "ttl_seconds": 3600
+  },
+  "framing": {
+    "max_frames": 256,
+    "max_bytes": 4194304,
+    "max_head_wait_ms": 120,
+    "target_bytes": 2097152
   },
   "regions": {
     "east_china": {"base_utilization": 0.74, "avg_daily_rent_cny": 1850.0, "hydraulic_bar_nominal": 245.0},

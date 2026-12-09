@@ -163,3 +163,84 @@ def evaluate_frame_ood_gate(
         standardized_signals=standardized,
         reason_codes=tuple(sorted(set(reasons))),
     )
+
+
+class StreamingDriftAccumulator:
+    """Single-pass, fixed-memory histogram accumulator for batch-level PSI/KS drift.
+
+    Only one weighted histogram per binned feature is retained, so peak memory is bounded by
+    the schema bin count rather than the number of frames. Order of accumulation only sums
+    non-negative weights, hence the snapshot is invariant to frame reordering.
+    """
+
+    def __init__(self, schema: RigFeatureSchema) -> None:
+        self._schema = schema
+        self._hist: dict[str, list[float]] = {}
+        self._counts: dict[str, int] = {}
+        for feat_name, edges in schema.bins.items():
+            n_bins = max(0, len(edges) - 1)
+            self._hist[feat_name] = [0.0] * n_bins
+            self._counts[feat_name] = 0
+
+    def add(self, aligned: AlignedBucketFeature) -> None:
+        """Fold one aligned frame's soft bucket weights into the running histograms."""
+        for feat_name, weights in aligned.bucket_weights.items():
+            hist = self._hist.get(feat_name)
+            if hist is None or len(weights) != len(hist):
+                continue
+            if feat_name not in aligned.scalar_features:
+                continue
+            for idx, weight in enumerate(weights):
+                hist[idx] += float(weight)
+            self._counts[feat_name] += 1
+
+    def snapshot(
+        self,
+        *,
+        psi_warn: float,
+        psi_breach: float,
+        ks_breach: float,
+    ) -> dict[str, FeatureDriftMetrics]:
+        """Produce per-feature drift metrics from accumulated histograms."""
+        out: dict[str, FeatureDriftMetrics] = {}
+        for feat_name in sorted(self._schema.bins):
+            edges = self._schema.bins.get(feat_name, ())
+            n_bins = max(0, len(edges) - 1)
+            stats = self._schema.baseline_stats.get(feat_name, {})
+            expected_hist = stats.get("hist", [1.0 / n_bins] * n_bins if n_bins else [])
+            observed = self._hist[feat_name]
+            valid_samples = self._counts[feat_name]
+
+            if n_bins == 0:
+                out[feat_name] = FeatureDriftMetrics(
+                    feature_name=feat_name,
+                    sample_count=0,
+                    psi=0.0,
+                    ks_stat=0.0,
+                    drift_status="NO_BINS",
+                    reason_codes=("MISSING_SCHEMA_BINS",),
+                )
+                continue
+
+            psi, ks_stat, reasons = compute_psi_and_ks(expected_hist, observed)
+            reason_list = list(reasons)
+            if valid_samples == 0:
+                status = "EMPTY_SLICE"
+            elif psi >= psi_breach or ks_stat >= ks_breach:
+                status = "BREACH"
+                reason_list.append("DRIFT_PSI_BREACH" if psi >= psi_breach else "DRIFT_KS_BREACH")
+            elif psi >= psi_warn:
+                status = "WARN"
+                reason_list.append("DRIFT_PSI_WARN")
+            else:
+                status = "OK"
+
+            out[feat_name] = FeatureDriftMetrics(
+                feature_name=feat_name,
+                sample_count=valid_samples,
+                psi=psi,
+                ks_stat=ks_stat,
+                drift_status=status,
+                reason_codes=tuple(sorted(set(reason_list))),
+            )
+        return out

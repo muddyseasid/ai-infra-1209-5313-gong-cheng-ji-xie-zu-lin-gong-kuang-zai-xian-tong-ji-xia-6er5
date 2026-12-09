@@ -8,7 +8,14 @@ from typing import Any
 from leasing_rec_feats.core import LeaseWalVault
 
 from .contracts import VALID_SCHEMA_STATUSES, RigFeatureSchema, SchemaOverlapDiagnostic, SchemaPromotionReceipt
-from .schema_catalog import compute_schema_digest, detect_window_overlaps, parse_utc_instant, row_to_schema, validate_bin_edges
+from .schema_catalog import (
+    compute_schema_digest,
+    detect_window_overlaps,
+    parse_utc_instant,
+    row_to_schema,
+    select_effective_schema,
+    validate_bin_edges,
+)
 
 
 class RigSchemaRegistryService:
@@ -136,3 +143,19 @@ class RigSchemaRegistryService:
             if schema.status == "ACTIVE":
                 return schema
         return None
+
+    def get_effective_schema(
+        self,
+        at_ts_utc: str,
+        category_scope: str = "all_machinery",
+    ) -> RigFeatureSchema | None:
+        """Resolve the unique contract whose half-open UTC window covers at_ts_utc.
+
+        Online framing must only use the version effective at the event timestamp, so a
+        contract switch or rollback never makes a frame resolve against the wrong revision.
+        """
+        return select_effective_schema(
+            self.list_schemas(category_scope),
+            at_ts_utc,
+            category_scope=category_scope,
+        )
